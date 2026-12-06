@@ -1,0 +1,245 @@
+<!doctype html>
+<!--
+  PROTOTYPE, throwaway (RadicalButton/asi-creative-dude#58). Never merged; lives on branch prototype/world-plan.
+  Four world plans for Pixelfolio, switchable with ?variant=A..D, the bottom bar, or the arrow keys.
+  Click a room to see what it carries. Open by double-clicking this file.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE: Pixelfolio world plan</title>
+<style>
+  :root { --bg:#1b2230; --panel:#232c3d; --ink:#e9e2cf; --dim:#9aa3b5; --new:#e0a33a; --have:#5fb38a; --exit:#c95a5a; --line:#55607a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 ui-sans-serif, system-ui, sans-serif; }
+  header { padding:18px 24px 6px; }
+  h1 { margin:0; font-size:20px; } h1 small { color:var(--dim); font-weight:400; }
+  .pitch { color:var(--dim); max-width:980px; margin:6px 0 0; }
+  main { display:grid; grid-template-columns: minmax(0,1fr) 360px; gap:18px; padding:12px 24px 90px; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  .board { position:relative; background:#141a25; border:1px solid #2e3850; border-radius:10px; aspect-ratio: 16/10; overflow:hidden; }
+  svg.edges { position:absolute; inset:0; width:100%; height:100%; pointer-events:none; }
+  .room { position:absolute; border:2px solid var(--line); border-radius:8px; background:var(--panel); padding:6px 8px; cursor:pointer; overflow:hidden; font-size:12px; }
+  .room.new { border-color:var(--new); border-style:dashed; }
+  .room.have { border-color:var(--have); }
+  .room.exit { border-color:var(--exit); background:#2b1f25; }
+  .room.sel { outline:3px solid #fff; }
+  .room b { display:block; font-size:13px; }
+  .room .ch { color:var(--new); } .room.have .ch { color:var(--have); }
+  .room img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; opacity:.28; image-rendering:pixelated; pointer-events:none; }
+  .room > * { position:relative; }
+  .tag { display:inline-block; font-size:10px; padding:0 5px; border-radius:3px; margin-right:3px; background:#36415a; color:var(--ink); }
+  aside { display:flex; flex-direction:column; gap:12px; }
+  .card { background:var(--panel); border:1px solid #2e3850; border-radius:10px; padding:12px 14px; }
+  .card h3 { margin:0 0 6px; font-size:14px; }
+  .card ul { margin:4px 0 0; padding-left:18px; } .card li { margin:2px 0; }
+  .ok { color:var(--have); } .no { color:var(--exit); }
+  .line { font-family: ui-monospace, monospace; font-size:12px; background:#141a25; padding:3px 6px; border-radius:4px; display:block; margin:3px 0; }
+  .legend span { margin-right:12px; font-size:12px; color:var(--dim); }
+  .legend i { display:inline-block; width:12px; height:12px; border:2px solid; border-radius:3px; vertical-align:-2px; margin-right:4px; }
+  .bar { position:fixed; left:50%; bottom:16px; transform:translateX(-50%); display:flex; align-items:center; gap:10px; background:#fff; color:#111; border-radius:999px; padding:6px 10px; box-shadow:0 6px 24px #0008; font-weight:600; z-index:9; }
+  .bar button { border:0; background:#111; color:#fff; border-radius:999px; width:32px; height:32px; font-size:16px; cursor:pointer; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title"></h1>
+  <p class="pitch" id="pitch"></p>
+  <p class="legend"><span><i style="border-color:var(--have)"></i>room exists (Hall, Studio)</span><span><i style="border-color:var(--new);border-style:dashed"></i>new room to draw</span><span><i style="border-color:var(--exit)"></i>leaves the game</span><span>Click a room.</span></p>
+</header>
+<main>
+  <div class="board" id="board"><svg class="edges" id="edges"></svg></div>
+  <aside>
+    <div class="card" id="detail"></div>
+    <div class="card" id="tally"></div>
+    <div class="card">
+      <h3>Same in every plan</h3>
+      <ul>
+        <li>Five chapters (#48, #57): Creative dude, TPRX, Parallex, RadicalButton, Consulting.</li>
+        <li>Five projects (#55): Brandlight, Spikerz, Reindeer AI, Jaco, Open.</li>
+        <li>Facts come from Sanity; rooms, walk paths and jokes stay in the game (#53).</li>
+        <li>Lines: Latin, about 80 characters, no hyphens, colons or slashes (the bitmap font).</li>
+        <li>Pong is gone (#57). The Studio's ping-pong table is just a table, or a joke.</li>
+      </ul>
+    </div>
+  </aside>
+</main>
+<div class="bar"><button id="prev" aria-label="Previous variant">←</button><span id="label"></span><button id="next" aria-label="Next variant">→</button></div>
+
+<script>
+const HALL = '../public/rooms/hall-evening.png', STUDIO = '../public/rooms/studio-day.png';
+const CHAPTERS = ['Creative dude', 'TPRX', 'Parallex', 'RadicalButton', 'Consulting'];
+const PROJECTS = ['Brandlight', 'Spikerz', 'Reindeer AI', 'Jaco', 'Open'];
+
+// x, y, w, h are percent of the board. status: have | new | exit.
+const VARIANTS = {
+  A: {
+    name: 'Hub: the Hall and its four doors',
+    pitch: 'The Hall stays the centre. Each of its four doorways leads somewhere: the top gate back to the Site, and three rooms around it. Consulting sits in the Hall itself, in the diner booths by the right wall. Two new rooms.',
+    rooms: [
+      { id:'hall', x:36, y:34, w:28, h:32, status:'have', img:HALL, title:'The Hall', size:'40x23 tiles',
+        chapters:['Consulting'], projects:['Open'],
+        cast:['Chich at the hologram', 'Iluz pacing the bottom row', 'An Open person in the diner booth'],
+        things:['Diner booths: the Consulting chapter, Open reveals A company\'s second brain', 'Hologram plinth: Talk to me (contact card, email and LinkedIn)', 'Checkpoint plate stays a joke'],
+        lines:['Agencies come here when the tech gets scary.', 'Talk to me and I will answer. Eventually.'] },
+      { id:'site', x:41, y:3, w:18, h:13, status:'exit', title:'Back to the boring site', size:'the top gate',
+        things:['The bulkhead the hero walked in through on the Site\'s hero', 'Asks first: Back to the boring site? YES NO'] },
+      { id:'home', x:3, y:58, w:26, h:32, status:'new', title:'Home office', size:'about 20x12',
+        chapters:['Creative dude'], projects:['Brandlight', 'Spikerz', 'Reindeer AI'],
+        cast:['Saruli on the sofa'],
+        things:['Three monitors, one per website build: each reveals its card', 'A wall calendar from 2018 that never got turned'],
+        lines:['Freelance since 2018. Still here, still building.'] },
+      { id:'gates', x:71, y:6, w:26, h:32, status:'new', title:'Departures lounge', size:'about 24x14',
+        chapters:['TPRX', 'Parallex'],
+        cast:['A traveller at gate MIA', 'The alien at gate DXB'],
+        things:['Gate MIA: TPRX, CTO, pharma insurance, 2023 to 2025', 'Gate DXB: Parallex, cofounder and CTO, real estate, 2025 to 2026', 'Departures board lists the chapters'],
+        lines:['Flight to Miami. Pharma insurance. Bring a jacket for the AC.'] },
+      { id:'studio', x:38, y:74, w:26, h:23, status:'have', img:STUDIO, title:'The Studio', size:'28x16 tiles',
+        chapters:['RadicalButton'], projects:['Jaco'],
+        cast:['Jaco as a little robot at a desk', 'Dana at the back desk', 'The dog by the door'],
+        things:['Jaco reveals its card (both of its jobs)', 'Ping-pong table: Pong retired. The table did not.'],
+        lines:['Welcome to RadicalButton. We build the big stuff here.'] },
+    ],
+    edges: [['hall','site','top gate'], ['hall','home','left door'], ['hall','gates','right door'], ['hall','studio','bottom door']],
+  },
+  B: {
+    name: 'Timeline: a corridor through the years',
+    pitch: 'The career walked in order, one room per chapter, each door to the next. The Hall is only the start, and the last room is contact, with a shortcut home. It mirrors the treasure-map trail on the Site. Five new rooms, the most to draw.',
+    rooms: [
+      { id:'hall', x:3, y:38, w:18, h:24, status:'have', img:HALL, title:'The Hall', size:'40x23 tiles',
+        cast:['Chich: Start at the right door. Or do not, I am not your boss.'],
+        things:['Start and save point', 'Left, bottom and right doors sealed except the way on'] },
+      { id:'site', x:3, y:6, w:18, h:13, status:'exit', title:'Back to the boring site', size:'the top gate' },
+      { id:'bed', x:26, y:6, w:20, h:20, status:'new', title:'2018: a bedroom desk', size:'about 14x10',
+        chapters:['Creative dude'], projects:['Spikerz', 'Reindeer AI', 'Brandlight'],
+        cast:['Saruli'], things:['First websites on a CRT', 'This desk follows you: a small version in every later room, as freelance never stopped'] },
+      { id:'mia', x:51, y:6, w:20, h:20, status:'new', title:'Miami office', size:'about 18x12',
+        chapters:['TPRX'], cast:['A palm in a pot, a very cold AC unit'], things:['CTO, pharma insurance, 2023 to 2025'] },
+      { id:'dxb', x:76, y:6, w:21, h:20, status:'new', title:'Dubai tower', size:'about 18x12',
+        chapters:['Parallex'], cast:['The alien, checking the view'], things:['Cofounder and CTO, real estate, 2025 to 2026'] },
+      { id:'studio', x:76, y:40, w:21, h:22, status:'have', img:STUDIO, title:'The Studio', size:'28x16 tiles',
+        chapters:['RadicalButton'], projects:['Jaco'], cast:['Jaco as a robot', 'Dana', 'The dog'] },
+      { id:'loft', x:51, y:40, w:20, h:22, status:'new', title:'Agency loft', size:'about 18x12',
+        chapters:['Consulting'], projects:['Open'], cast:['Iluz at a whiteboard'], things:['Open reveals A company\'s second brain'] },
+      { id:'roof', x:26, y:40, w:20, h:22, status:'new', title:'Rooftop: CONTINUE?', size:'about 16x10',
+        things:['Contact: the dialogue box, email and LinkedIn', 'A ladder down to the Hall'], cast:['Asi\'s own figure waiting, when you play as someone else'] },
+    ],
+    edges: [['hall','site','gate'], ['hall','bed',''], ['bed','mia',''], ['mia','dxb',''], ['dxb','studio',''], ['studio','loft',''], ['loft','roof',''], ['roof','hall','ladder']],
+  },
+  C: {
+    name: 'Two rooms: the Hall is the career, the Studio is the work',
+    pitch: 'No new rooms. The Hall becomes a small museum of the five chapters, one exhibit each around the hologram. The Studio holds the five projects. The left and right doors are sealed with a joke for now, so later rooms can open them. Ships soonest.',
+    rooms: [
+      { id:'hall', x:30, y:28, w:40, h:38, status:'have', img:HALL, title:'The Hall: the career', size:'40x23 tiles',
+        chapters:['Creative dude', 'TPRX', 'Parallex', 'RadicalButton', 'Consulting'],
+        cast:['A cast member by each exhibit: Chich, Iluz, Saruli, the alien, and Asi at the last one'],
+        things:['Five plinths in a ring around the hologram, one per chapter, read in order', 'The hologram shows the chapter you stand nearest', 'Checkpoint plate stays a joke'],
+        lines:['Exhibit 3. Parallex, Dubai. Please do not touch the CTO.'] },
+      { id:'site', x:41, y:3, w:18, h:13, status:'exit', title:'Back to the boring site', size:'the top gate' },
+      { id:'studio', x:36, y:74, w:28, h:23, status:'have', img:STUDIO, title:'The Studio: the work', size:'28x16 tiles',
+        projects:['Brandlight', 'Spikerz', 'Reindeer AI', 'Jaco', 'Open'],
+        cast:['Jaco as a robot', 'Dana', 'The dog', 'An Open person on the sofa'],
+        things:['Three monitors on the front desks: the website builds', 'Jaco at the back desk', 'Open on the sofa', 'HELLO rug: contact'] },
+      { id:'l', x:3, y:38, w:20, h:20, status:'exit', title:'Sealed: left door', size:'later',
+        things:['Sign: Under construction. Like every roadmap.'] },
+      { id:'r', x:77, y:8, w:20, h:20, status:'exit', title:'Sealed: right door', size:'later',
+        things:['Sign: Coming soon. Asi said so in 2021 too.'] },
+    ],
+    edges: [['hall','site','top gate'], ['hall','studio','bottom door'], ['hall','l','sealed'], ['hall','r','sealed']],
+  },
+  D: {
+    name: 'Overworld: a street of five buildings',
+    pitch: 'The Hall opens onto one big outdoor street, like the old OutsideWorld. Each chapter is a building front with its own sign and someone outside. Only the Hall and the Studio go inside; the rest are facades you talk to. One big new map, no other rooms.',
+    rooms: [
+      { id:'street', x:22, y:28, w:56, h:36, status:'new', title:'The street', size:'about 60x34, outdoors',
+        chapters:['Creative dude', 'TPRX', 'Parallex', 'Consulting'], projects:['Brandlight', 'Spikerz', 'Reindeer AI', 'Open'],
+        cast:['Saruli at the house', 'A courier at the TPRX front', 'The alien at the Parallex tower', 'Iluz at the agency'],
+        things:['A small house with three lit windows: Creative dude and the website builds', 'A Miami storefront with a palm: TPRX', 'A glass tower with a Dubai sky: Parallex', 'An agency shopfront: Consulting and Open', 'Post box: contact', 'Bus stop: back to the Site'],
+        lines:['That house never sleeps. Freelance since 2018.'] },
+      { id:'hall', x:3, y:6, w:22, h:20, status:'have', img:HALL, title:'The Hall', size:'40x23 tiles',
+        things:['Start and save point; its bottom door opens onto the street'] },
+      { id:'studio', x:75, y:6, w:22, h:20, status:'have', img:STUDIO, title:'The Studio', size:'28x16 tiles',
+        chapters:['RadicalButton'], projects:['Jaco'], cast:['Jaco as a robot', 'Dana', 'The dog'] },
+      { id:'site', x:40, y:80, w:20, h:14, status:'exit', title:'Back to the boring site', size:'the bus stop' },
+    ],
+    edges: [['hall','street','bottom door'], ['street','studio','studio door'], ['street','site','bus']],
+  },
+};
+const KEYS = Object.keys(VARIANTS);
+let key = new URLSearchParams(location.search).get('variant');
+if (!VARIANTS[key]) key = 'A';
+let sel = null;
+
+const $ = (id) => document.getElementById(id);
+const list = (xs) => xs && xs.length ? '<ul>' + xs.map((x) => `<li>${x}</li>`).join('') + '</ul>' : '';
+
+function render() {
+  const v = VARIANTS[key];
+  $('title').innerHTML = `${key}. ${v.name} <small>PROTOTYPE, ticket #58</small>`;
+  $('pitch').textContent = v.pitch;
+  $('label').textContent = `${key} (${v.name.split(':')[0]})`;
+  const board = $('board');
+  board.querySelectorAll('.room').forEach((n) => n.remove());
+  for (const r of v.rooms) {
+    const n = document.createElement('div');
+    n.className = `room ${r.status}` + (sel === r.id ? ' sel' : '');
+    Object.assign(n.style, { left: r.x + '%', top: r.y + '%', width: r.w + '%', height: r.h + '%' });
+    n.innerHTML = (r.img ? `<img src="${r.img}" alt="">` : '') +
+      `<b>${r.title}</b>` +
+      (r.chapters ? `<div class="ch">${r.chapters.join(' · ')}</div>` : '') +
+      (r.projects ? `<div>${r.projects.map((p) => `<span class="tag">${p}</span>`).join('')}</div>` : '');
+    n.onclick = () => { sel = r.id; render(); };
+    board.appendChild(n);
+  }
+  const c = (r) => [r.x + r.w / 2, r.y + r.h / 2];
+  const byId = Object.fromEntries(v.rooms.map((r) => [r.id, r]));
+  $('edges').setAttribute('viewBox', '0 0 100 100');
+  $('edges').setAttribute('preserveAspectRatio', 'none');
+  $('edges').innerHTML = v.edges.map(([a, b, label]) => {
+    const [x1, y1] = c(byId[a]), [x2, y2] = c(byId[b]);
+    const dash = label === 'sealed' ? ' stroke-dasharray="1.5 1.5"' : '';
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#7a86a3" stroke-width=".5"${dash} vector-effect="non-scaling-stroke" style="stroke-width:3px"/>`;
+  }).join('');
+
+  const r = byId[sel] || null;
+  $('detail').innerHTML = r
+    ? `<h3>${r.title} <span class="tag">${r.status === 'have' ? 'exists' : r.status === 'new' ? 'new room' : 'exit'}</span> <span class="tag">${r.size}</span></h3>` +
+      (r.chapters ? `<div><b>Chapters:</b> ${r.chapters.join(', ')}</div>` : '') +
+      (r.projects ? `<div><b>Projects:</b> ${r.projects.join(', ')}</div>` : '') +
+      (r.cast ? `<div><b>Who is here</b>${list(r.cast)}</div>` : '') +
+      (r.things ? `<div><b>What is in it</b>${list(r.things)}</div>` : '') +
+      (r.lines ? `<div><b>Sample lines</b> (placeholders)${r.lines.map((l) => `<span class="line">${l} <small>(${l.length})</small></span>`).join('')}</div>` : '')
+    : '<h3>Click a room</h3><p style="color:var(--dim);margin:0">Its chapters, projects, cast, contents and sample lines show here.</p>';
+
+  const placedC = new Set(v.rooms.flatMap((x) => x.chapters || []));
+  const placedP = new Set(v.rooms.flatMap((x) => x.projects || []));
+  const all = v.rooms.map((x) => JSON.stringify(x)).join(' ');
+  const check = (ok, text) => `<li class="${ok ? 'ok' : 'no'}">${ok ? '✓' : '✗'} ${text}</li>`;
+  $('tally').innerHTML = '<h3>This plan</h3><ul style="list-style:none;padding:0">' +
+    `<li><b>${v.rooms.filter((x) => x.status === 'new').length}</b> new room(s) to draw, <b>${v.rooms.filter((x) => x.status === 'have').length}</b> reused</li>` +
+    check(CHAPTERS.every((x) => placedC.has(x)), `chapters placed: ${placedC.size} of 5`) +
+    check(PROJECTS.every((x) => placedP.has(x)), `projects placed: ${placedP.size} of 5`) +
+    check(/contact|Talk to me|Post box/i.test(all), 'contact is reachable') +
+    check(v.rooms.some((x) => x.id === 'site'), 'a way back to the Site') +
+    '</ul>';
+}
+
+function go(d) {
+  key = KEYS[(KEYS.indexOf(key) + d + KEYS.length) % KEYS.length];
+  sel = null;
+  const u = new URL(location.href); u.searchParams.set('variant', key);
+  history.replaceState(null, '', u);
+  render();
+}
+$('prev').onclick = () => go(-1);
+$('next').onclick = () => go(1);
+addEventListener('keydown', (e) => {
+  if (e.target.closest('input,textarea,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') go(-1);
+  if (e.key === 'ArrowRight') go(1);
+});
+render();
+</script>
+</body>
+</html>
